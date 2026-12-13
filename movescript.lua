@@ -10,7 +10,6 @@ gui.Name = "MoveMenuGui"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 
-local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
 local cfg = {Key = Enum.KeyCode.F, Mode = "Dash", Power = 80, Time = 0.2, CD = 1, Anim = ""}
 local canUse, waitKey = true, false
 
@@ -28,29 +27,25 @@ local function make(cls, parent, size, pos, bg, text, r)
 	return o
 end
 
--- Кнопка действия: на телефоне чуть меньше и левее кнопки прыжка
-local actSize = isMobile and UDim2.new(0, 68, 0, 68) or UDim2.new(0, 84, 0, 84)
-local actPos = isMobile and UDim2.new(1, -165, 1, -105) or UDim2.new(1, -110, 1, -170)
-local actBtn = make("TextButton", gui, actSize, actPos, Color3.fromRGB(50, 120, 215), "РЫВОК", 34)
-actBtn.TextSize = isMobile and 11 or 13
+-- Кнопка действия: подходит и для пальца, и для мыши; можно перетаскивать
+local actBtn = make("TextButton", gui, UDim2.new(0, 72, 0, 72), UDim2.new(1, -165, 1, -110), Color3.fromRGB(50, 120, 215), "РЫВОК", 36)
+actBtn.TextSize = 12
 Instance.new("UIStroke", actBtn).Color = Color3.new(1, 1, 1)
 
--- Кнопка настроек: сверху рядом с иконкой чата/меню (не мешает джойстику)
-local menuBtn = make("TextButton", gui, UDim2.new(0, 38, 0, 38), UDim2.new(0, 110, 0, 12), Color3.fromRGB(32, 32, 40), "⚙", 19)
+-- Кнопка настроек сверху (не перекрывает джойстик на телефоне и интерфейс на ПК)
+local menuBtn = make("TextButton", gui, UDim2.new(0, 38, 0, 38), UDim2.new(0, 115, 0, 12), Color3.fromRGB(32, 32, 40), "⚙", 19)
 menuBtn.TextSize = 18
 
--- Окно настроек: компактнее и с авто-масштабом под экран
-local frame = make("Frame", gui, UDim2.new(0, 220, 0, isMobile and 235 or 270), UDim2.new(0.5, -110, 0.5, -120), Color3.fromRGB(24, 24, 30), nil, 10)
-frame.Visible = false -- На телефоне по умолчанию скрыто, чтобы не закрывать обзор
+-- Окно настроек с авто-масштабом под любой экран
+local frame = make("Frame", gui, UDim2.new(0, 230, 0, 265), UDim2.new(0.5, -115, 0.5, -132), Color3.fromRGB(24, 24, 30), nil, 10)
+frame.Visible = false
 Instance.new("UIStroke", frame).Color = Color3.fromRGB(60, 60, 75)
 
 local uiScale = Instance.new("UIScale", frame)
 local function updateScale()
 	local cam = workspace.CurrentCamera
-	if cam and cam.ViewportSize.Y < 450 then
-		uiScale.Scale = math.clamp(cam.ViewportSize.Y / 450, 0.72, 1)
-	else
-		uiScale.Scale = 1
+	if cam then
+		uiScale.Scale = cam.ViewportSize.Y < 450 and math.clamp(cam.ViewportSize.Y / 450, 0.72, 1) or 1
 	end
 end
 updateScale()
@@ -61,38 +56,38 @@ local title = make("TextLabel", header, UDim2.new(1, -38, 1, 0), UDim2.new(0, 10
 title.BackgroundTransparency, title.TextXAlignment = 1, Enum.TextXAlignment.Left
 local closeBtn = make("TextButton", header, UDim2.new(0, 24, 0, 24), UDim2.new(1, -28, 0, 4), Color3.fromRGB(175, 55, 55), "✕", 6)
 
--- Перетаскивание окна за шапку
-header.InputBegan:Connect(function(inp)
-	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-		local startPos, startFrame = inp.Position, frame.Position
-		local moveConn, endConn
-		moveConn = UIS.InputChanged:Connect(function(m)
-			if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then
-				local d = m.Position - startPos
-				frame.Position = UDim2.new(startFrame.X.Scale, startFrame.X.Offset + d.X, startFrame.Y.Scale, startFrame.Y.Offset + d.Y)
-			end
-		end)
-		endConn = UIS.InputEnded:Connect(function(e)
-			if e == inp then moveConn:Disconnect() endConn:Disconnect() end
-		end)
-	end
-end)
+-- Универсальное перетаскивание (мышью и пальцем)
+local function makeDraggable(handle, target, onTap)
+	handle.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			local startPos, startTarget, moved = inp.Position, target.Position, false
+			local moveConn, endConn
+			moveConn = UIS.InputChanged:Connect(function(m)
+				if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then
+					local d = m.Position - startPos
+					if d.Magnitude > 6 then moved = true end
+					target.Position = UDim2.new(startTarget.X.Scale, startTarget.X.Offset + d.X, startTarget.Y.Scale, startTarget.Y.Offset + d.Y)
+				end
+			end)
+			endConn = UIS.InputEnded:Connect(function(e)
+				if e == inp then
+					moveConn:Disconnect()
+					endConn:Disconnect()
+					if not moved and onTap then onTap() end
+				end
+			end)
+		end
+	end)
+end
+
+makeDraggable(header, frame)
 
 local body = make("Frame", frame, UDim2.new(1, -16, 1, -40), UDim2.new(0, 8, 0, 36), Color3.new(), nil, 0)
 body.BackgroundTransparency = 1
 Instance.new("UIListLayout", body).Padding = UDim.new(0, 6)
 
 local modeBtn = make("TextButton", body, UDim2.new(1, 0, 0, 30), nil, Color3.fromRGB(50, 120, 215), "Режим: Рывок", 6)
-
--- Кнопка смены клавиши показывается только если есть клавиатура
-local keyBtn
-if not isMobile then
-	keyBtn = make("TextButton", body, UDim2.new(1, 0, 0, 28), nil, Color3.fromRGB(38, 38, 46), "Клавиша: F", 6)
-	keyBtn.MouseButton1Click:Connect(function()
-		waitKey = true
-		keyBtn.Text = "Нажмите клавишу..."
-	end)
-end
+local keyBtn = make("TextButton", body, UDim2.new(1, 0, 0, 28), nil, Color3.fromRGB(38, 38, 46), "Клавиша (ПК): F", 6)
 
 local function addRow(name, key, isAnim)
 	local row = make("Frame", body, UDim2.new(1, 0, 0, 28), nil, Color3.fromRGB(34, 34, 42), nil, 6)
@@ -119,6 +114,11 @@ addRow("Анимация ID:", "Anim", true)
 
 menuBtn.MouseButton1Click:Connect(function() frame.Visible = not frame.Visible end)
 closeBtn.MouseButton1Click:Connect(function() frame.Visible = false end)
+
+keyBtn.MouseButton1Click:Connect(function()
+	waitKey = true
+	keyBtn.Text = "Нажмите клавишу..."
+end)
 
 modeBtn.MouseButton1Click:Connect(function()
 	local toTp = cfg.Mode == "Dash"
@@ -173,16 +173,14 @@ local function run()
 	actBtn.BackgroundTransparency = 0.1
 end
 
-actBtn.InputBegan:Connect(function(inp)
-	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-		run()
-	end
-end)
+-- Короткое нажатие на круглую кнопку запускает рывок/телепорт, а удержание с движением — перетаскивает её
+makeDraggable(actBtn, actBtn, run)
 
+-- На ПК также работает нажатие выбранной клавиши
 UIS.InputBegan:Connect(function(inp, gp)
-	if waitKey and keyBtn and inp.UserInputType == Enum.UserInputType.Keyboard then
+	if waitKey and inp.UserInputType == Enum.UserInputType.Keyboard then
 		cfg.Key, waitKey = inp.KeyCode, false
-		keyBtn.Text = "Клавиша: " .. cfg.Key.Name
+		keyBtn.Text = "Клавиша (ПК): " .. cfg.Key.Name
 	elseif not gp and inp.KeyCode == cfg.Key then
 		run()
 	end
