@@ -4,11 +4,10 @@ local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
-local gui = Instance.new("ScreenGui")
+local remote = ReplicatedStorage:WaitForChild("MoveActionRemote")
+local gui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
 gui.Name = "MoveMenuGui"
 gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.Parent = player:WaitForChild("PlayerGui")
 
 local cfg = {Key = Enum.KeyCode.F, Mode = "Dash", Power = 80, Time = 0.2, CD = 1, Anim = ""}
 local canUse, waitKey = true, false
@@ -27,75 +26,48 @@ local function make(cls, parent, size, pos, bg, text, r)
 	return o
 end
 
--- Кнопка действия (справа снизу) и кнопка меню (сверху)
-local actBtn = make("TextButton", gui, UDim2.new(0, 74, 0, 74), UDim2.new(1, -165, 1, -110), Color3.fromRGB(50, 120, 215), "РЫВОК", 37)
-actBtn.TextSize = 12
+local actBtn = make("TextButton", gui, UDim2.new(0, 84, 0, 84), UDim2.new(1, -110, 1, -170), Color3.fromRGB(50, 120, 215), "РЫВОК", 42)
 Instance.new("UIStroke", actBtn).Color = Color3.new(1, 1, 1)
 
-local menuBtn = make("TextButton", gui, UDim2.new(0, 40, 0, 40), UDim2.new(0, 115, 0, 12), Color3.fromRGB(32, 32, 40), "⚙", 20)
-menuBtn.TextSize = 18
+local menuBtn = make("TextButton", gui, UDim2.new(0, 42, 0, 42), UDim2.new(0, 16, 0.25, 0), Color3.fromRGB(32, 32, 40), "⚙", 21)
+menuBtn.TextSize = 20
 
--- Окно настроек (открыто сразу при запуске)
-local frame = make("Frame", gui, UDim2.new(0, 230, 0, 265), UDim2.new(0.5, -115, 0.5, -132), Color3.fromRGB(24, 24, 30), nil, 10)
-frame.Visible = true
+local frame = make("Frame", gui, UDim2.new(0, 240, 0, 275), UDim2.new(0, 68, 0.25, 0), Color3.fromRGB(24, 24, 30), nil, 10)
 Instance.new("UIStroke", frame).Color = Color3.fromRGB(60, 60, 75)
 
-local uiScale = Instance.new("UIScale", frame)
-local function updateScale()
-	local cam = workspace.CurrentCamera
-	if cam then
-		uiScale.Scale = cam.ViewportSize.Y < 450 and math.clamp(cam.ViewportSize.Y / 450, 0.72, 1) or 1
-	end
-end
-updateScale()
-if workspace.CurrentCamera then
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-end
-
-local header = make("Frame", frame, UDim2.new(1, 0, 0, 32), nil, Color3.fromRGB(32, 32, 40), nil, 10)
-local title = make("TextLabel", header, UDim2.new(1, -38, 1, 0), UDim2.new(0, 10, 0, 0), Color3.fromRGB(32, 32, 40), "Движение", 0)
+local header = make("Frame", frame, UDim2.new(1, 0, 0, 34), nil, Color3.fromRGB(32, 32, 40), nil, 10)
+local title = make("TextLabel", header, UDim2.new(1, -40, 1, 0), UDim2.new(0, 12, 0, 0), Color3.fromRGB(32, 32, 40), "Движение", 0)
 title.BackgroundTransparency, title.TextXAlignment = 1, Enum.TextXAlignment.Left
-local closeBtn = make("TextButton", header, UDim2.new(0, 24, 0, 24), UDim2.new(1, -28, 0, 4), Color3.fromRGB(175, 55, 55), "✕", 6)
+local closeBtn = make("TextButton", header, UDim2.new(0, 26, 0, 26), UDim2.new(1, -30, 0, 4), Color3.fromRGB(175, 55, 55), "✕", 6)
 
--- Перетаскивание (мышью и пальцем)
-local function makeDraggable(handle, target, onTap)
-	handle.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			local startPos, startTarget, moved = inp.Position, target.Position, false
-			local moveConn, endConn
-			moveConn = UIS.InputChanged:Connect(function(m)
-				if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then
-					local d = m.Position - startPos
-					if d.Magnitude > 6 then moved = true end
-					target.Position = UDim2.new(startTarget.X.Scale, startTarget.X.Offset + d.X, startTarget.Y.Scale, startTarget.Y.Offset + d.Y)
-				end
-			end)
-			endConn = UIS.InputEnded:Connect(function(e)
-				if e == inp then
-					moveConn:Disconnect()
-					endConn:Disconnect()
-					if not moved and onTap then onTap() end
-				end
-			end)
-		end
-	end)
-end
+header.InputBegan:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		local startPos, startFrame = inp.Position, frame.Position
+		local moveConn, endConn
+		moveConn = UIS.InputChanged:Connect(function(m)
+			if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then
+				local d = m.Position - startPos
+				frame.Position = UDim2.new(startFrame.X.Scale, startFrame.X.Offset + d.X, startFrame.Y.Scale, startFrame.Y.Offset + d.Y)
+			end
+		end)
+		endConn = UIS.InputEnded:Connect(function(e)
+			if e == inp then moveConn:Disconnect() endConn:Disconnect() end
+		end)
+	end
+end)
 
-makeDraggable(header, frame)
-
-local body = make("Frame", frame, UDim2.new(1, -16, 1, -40), UDim2.new(0, 8, 0, 36), Color3.new(), nil, 0)
+local body = make("Frame", frame, UDim2.new(1, -20, 1, -44), UDim2.new(0, 10, 0, 40), Color3.new(), nil, 0)
 body.BackgroundTransparency = 1
-Instance.new("UIListLayout", body).Padding = UDim.new(0, 6)
+Instance.new("UIListLayout", body).Padding = UDim.new(0, 7)
 
-local modeBtn = make("TextButton", body, UDim2.new(1, 0, 0, 30), nil, Color3.fromRGB(50, 120, 215), "Режим: Рывок", 6)
-local keyBtn = make("TextButton", body, UDim2.new(1, 0, 0, 28), nil, Color3.fromRGB(38, 38, 46), "Клавиша (ПК): F", 6)
+local modeBtn = make("TextButton", body, UDim2.new(1, 0, 0, 32), nil, Color3.fromRGB(50, 120, 215), "Режим: Рывок", 6)
+local keyBtn = make("TextButton", body, UDim2.new(1, 0, 0, 30), nil, Color3.fromRGB(38, 38, 46), "Клавиша: F", 6)
 
 local function addRow(name, key, isAnim)
-	local row = make("Frame", body, UDim2.new(1, 0, 0, 28), nil, Color3.fromRGB(34, 34, 42), nil, 6)
-	local lbl = make("TextLabel", row, UDim2.new(0.58, 0, 1, 0), UDim2.new(0, 8, 0, 0), Color3.new(), name, 0)
-	lbl.BackgroundTransparency, lbl.Font, lbl.TextSize, lbl.TextXAlignment = 1, Enum.Font.Gotham, 11, Enum.TextXAlignment.Left
-	local box = make("TextBox", row, UDim2.new(0.38, -6, 0, 20), UDim2.new(0.62, 0, 0, 4), Color3.fromRGB(20, 20, 26), tostring(cfg[key]), 4)
-	box.TextSize = 11
+	local row = make("Frame", body, UDim2.new(1, 0, 0, 30), nil, Color3.fromRGB(34, 34, 42), nil, 6)
+	local lbl = make("TextLabel", row, UDim2.new(0.58, 0, 1, 0), UDim2.new(0, 10, 0, 0), Color3.new(), name, 0)
+	lbl.BackgroundTransparency, lbl.Font, lbl.TextSize, lbl.TextXAlignment = 1, Enum.Font.Gotham, 12, Enum.TextXAlignment.Left
+	local box = make("TextBox", row, UDim2.new(0.38, -6, 0, 22), UDim2.new(0.62, 0, 0, 4), Color3.fromRGB(20, 20, 26), tostring(cfg[key]), 4)
 	box.PlaceholderText = isAnim and "ID" or ""
 	box.FocusLost:Connect(function()
 		if isAnim then
@@ -116,11 +88,6 @@ addRow("Анимация ID:", "Anim", true)
 menuBtn.MouseButton1Click:Connect(function() frame.Visible = not frame.Visible end)
 closeBtn.MouseButton1Click:Connect(function() frame.Visible = false end)
 
-keyBtn.MouseButton1Click:Connect(function()
-	waitKey = true
-	keyBtn.Text = "Нажмите клавишу..."
-end)
-
 modeBtn.MouseButton1Click:Connect(function()
 	local toTp = cfg.Mode == "Dash"
 	cfg.Mode = toTp and "Teleport" or "Dash"
@@ -130,6 +97,11 @@ modeBtn.MouseButton1Click:Connect(function()
 	actBtn.Text = toTp and "ТЕЛЕПОРТ" or "РЫВОК"
 	local col = toTp and Color3.fromRGB(135, 75, 195) or Color3.fromRGB(50, 120, 215)
 	modeBtn.BackgroundColor3, actBtn.BackgroundColor3 = col, col
+end)
+
+keyBtn.MouseButton1Click:Connect(function()
+	waitKey = true
+	keyBtn.Text = "Нажмите клавишу..."
 end)
 
 local function run()
@@ -166,14 +138,7 @@ local function run()
 		if track then track:Stop(0.1) end
 		if cam then TweenService:Create(cam, TweenInfo.new(0.2), {FieldOfView = 70}):Play() end
 	else
-		-- Если есть серверный RemoteEvent — используем его, иначе телепортируем локально
-		local remote = ReplicatedStorage:FindFirstChild("MoveActionRemote")
-		if remote then
-			remote:FireServer("Teleport", cfg.Power)
-		else
-			hrp.AssemblyLinearVelocity = Vector3.zero
-			char:PivotTo(hrp.CFrame * CFrame.new(0, 0, -cfg.Power))
-		end
+		remote:FireServer("Teleport", cfg.Power)
 	end
 
 	task.wait(cfg.CD)
@@ -181,12 +146,16 @@ local function run()
 	actBtn.BackgroundTransparency = 0.1
 end
 
-makeDraggable(actBtn, actBtn, run)
+actBtn.InputBegan:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		run()
+	end
+end)
 
 UIS.InputBegan:Connect(function(inp, gp)
 	if waitKey and inp.UserInputType == Enum.UserInputType.Keyboard then
 		cfg.Key, waitKey = inp.KeyCode, false
-		keyBtn.Text = "Клавиша (ПК): " .. cfg.Key.Name
+		keyBtn.Text = "Клавиша: " .. cfg.Key.Name
 	elseif not gp and inp.KeyCode == cfg.Key then
 		run()
 	end
