@@ -4,11 +4,11 @@ local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
-local remote = ReplicatedStorage:WaitForChild("MoveActionRemote")
-local gui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+local gui = Instance.new("ScreenGui")
 gui.Name = "MoveMenuGui"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
+gui.Parent = player:WaitForChild("PlayerGui")
 
 local cfg = {Key = Enum.KeyCode.F, Mode = "Dash", Power = 80, Time = 0.2, CD = 1, Anim = ""}
 local canUse, waitKey = true, false
@@ -27,18 +27,17 @@ local function make(cls, parent, size, pos, bg, text, r)
 	return o
 end
 
--- Кнопка действия: подходит и для пальца, и для мыши; можно перетаскивать
-local actBtn = make("TextButton", gui, UDim2.new(0, 72, 0, 72), UDim2.new(1, -165, 1, -110), Color3.fromRGB(50, 120, 215), "РЫВОК", 36)
+-- Кнопка действия (справа снизу) и кнопка меню (сверху)
+local actBtn = make("TextButton", gui, UDim2.new(0, 74, 0, 74), UDim2.new(1, -165, 1, -110), Color3.fromRGB(50, 120, 215), "РЫВОК", 37)
 actBtn.TextSize = 12
 Instance.new("UIStroke", actBtn).Color = Color3.new(1, 1, 1)
 
--- Кнопка настроек сверху (не перекрывает джойстик на телефоне и интерфейс на ПК)
-local menuBtn = make("TextButton", gui, UDim2.new(0, 38, 0, 38), UDim2.new(0, 115, 0, 12), Color3.fromRGB(32, 32, 40), "⚙", 19)
+local menuBtn = make("TextButton", gui, UDim2.new(0, 40, 0, 40), UDim2.new(0, 115, 0, 12), Color3.fromRGB(32, 32, 40), "⚙", 20)
 menuBtn.TextSize = 18
 
--- Окно настроек с авто-масштабом под любой экран
+-- Окно настроек (открыто сразу при запуске)
 local frame = make("Frame", gui, UDim2.new(0, 230, 0, 265), UDim2.new(0.5, -115, 0.5, -132), Color3.fromRGB(24, 24, 30), nil, 10)
-frame.Visible = false
+frame.Visible = true
 Instance.new("UIStroke", frame).Color = Color3.fromRGB(60, 60, 75)
 
 local uiScale = Instance.new("UIScale", frame)
@@ -49,14 +48,16 @@ local function updateScale()
 	end
 end
 updateScale()
-workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+end
 
 local header = make("Frame", frame, UDim2.new(1, 0, 0, 32), nil, Color3.fromRGB(32, 32, 40), nil, 10)
 local title = make("TextLabel", header, UDim2.new(1, -38, 1, 0), UDim2.new(0, 10, 0, 0), Color3.fromRGB(32, 32, 40), "Движение", 0)
 title.BackgroundTransparency, title.TextXAlignment = 1, Enum.TextXAlignment.Left
 local closeBtn = make("TextButton", header, UDim2.new(0, 24, 0, 24), UDim2.new(1, -28, 0, 4), Color3.fromRGB(175, 55, 55), "✕", 6)
 
--- Универсальное перетаскивание (мышью и пальцем)
+-- Перетаскивание (мышью и пальцем)
 local function makeDraggable(handle, target, onTap)
 	handle.InputBegan:Connect(function(inp)
 		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
@@ -165,7 +166,14 @@ local function run()
 		if track then track:Stop(0.1) end
 		if cam then TweenService:Create(cam, TweenInfo.new(0.2), {FieldOfView = 70}):Play() end
 	else
-		remote:FireServer("Teleport", cfg.Power)
+		-- Если есть серверный RemoteEvent — используем его, иначе телепортируем локально
+		local remote = ReplicatedStorage:FindFirstChild("MoveActionRemote")
+		if remote then
+			remote:FireServer("Teleport", cfg.Power)
+		else
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			char:PivotTo(hrp.CFrame * CFrame.new(0, 0, -cfg.Power))
+		end
 	end
 
 	task.wait(cfg.CD)
@@ -173,10 +181,8 @@ local function run()
 	actBtn.BackgroundTransparency = 0.1
 end
 
--- Короткое нажатие на круглую кнопку запускает рывок/телепорт, а удержание с движением — перетаскивает её
 makeDraggable(actBtn, actBtn, run)
 
--- На ПК также работает нажатие выбранной клавиши
 UIS.InputBegan:Connect(function(inp, gp)
 	if waitKey and inp.UserInputType == Enum.UserInputType.Keyboard then
 		cfg.Key, waitKey = inp.KeyCode, false
