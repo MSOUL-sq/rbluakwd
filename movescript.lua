@@ -1,162 +1,234 @@
 local Players = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
+local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
-local remote = ReplicatedStorage:WaitForChild("MoveActionRemote")
-local gui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
-gui.Name = "MoveMenuGui"
-gui.ResetOnSpawn = false
+local playerGui = player:WaitForChild("PlayerGui")
 
-local cfg = {Key = Enum.KeyCode.F, Mode = "Dash", Power = 80, Time = 0.2, CD = 1, Anim = ""}
-local canUse, waitKey = true, false
+-- ==========================================
+-- НАСТРОЙКИ ПО УМОЛЧАНИЮ (МОЖНО МЕНЯТЬ В МЕНЮ)
+-- ==========================================
+local Settings = {
+	DashDistance = 30,    -- Дистанция рывка (в стадах/метрах)
+	DashDuration = 0.2,   -- Длительность рывка (в секундах, чем меньше - тем быстрее)
+	Cooldown = 1.0,       -- Перезарядка между рывками (в секундах)
+	DashKey = Enum.KeyCode.F, -- Клавиша активации
+	MenuToggleKey = Enum.KeyCode.M -- Клавиша открытия/закрытия меню
+}
 
-local function make(cls, parent, size, pos, bg, text, r)
-	local o = Instance.new(cls)
-	o.Size, o.Position = size, pos or UDim2.new()
-	o.BackgroundColor3 = bg or Color3.fromRGB(30, 30, 36)
-	o.BorderSizePixel = 0
-	if text then
-		o.Text, o.TextColor3 = text, Color3.new(1, 1, 1)
-		o.Font, o.TextSize = Enum.Font.GothamBold, 13
-	end
-	if r then Instance.new("UICorner", o).CornerRadius = UDim.new(0, r) end
-	o.Parent = parent
-	return o
-end
+local canDash = true
+local isMenuOpen = true
 
-local actBtn = make("TextButton", gui, UDim2.new(0, 84, 0, 84), UDim2.new(1, -110, 1, -170), Color3.fromRGB(50, 120, 215), "РЫВОК", 42)
-Instance.new("UIStroke", actBtn).Color = Color3.new(1, 1, 1)
+-- ==========================================
+-- СОЗДАНИЕ ИНТЕРФЕЙСА (GUI)
+-- ==========================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "DashSettingsGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
 
-local menuBtn = make("TextButton", gui, UDim2.new(0, 42, 0, 42), UDim2.new(0, 16, 0.25, 0), Color3.fromRGB(32, 32, 40), "⚙", 21)
-menuBtn.TextSize = 20
+-- Кнопка открытия/закрытия меню (всегда видна в углу)
+local toggleMenuBtn = Instance.new("TextButton")
+toggleMenuBtn.Name = "ToggleMenuBtn"
+toggleMenuBtn.Size = UDim2.new(0, 140, 0, 36)
+toggleMenuBtn.Position = UDim2.new(0, 20, 0.5, -150)
+toggleMenuBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+toggleMenuBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleMenuBtn.Font = Enum.Font.GothamBold
+toggleMenuBtn.TextSize = 14
+toggleMenuBtn.Text = "Скрыть меню [M]"
+toggleMenuBtn.Parent = screenGui
 
-local frame = make("Frame", gui, UDim2.new(0, 240, 0, 275), UDim2.new(0, 68, 0.25, 0), Color3.fromRGB(24, 24, 30), nil, 10)
-Instance.new("UIStroke", frame).Color = Color3.fromRGB(60, 60, 75)
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 8)
+btnCorner.Parent = toggleMenuBtn
 
-local header = make("Frame", frame, UDim2.new(1, 0, 0, 34), nil, Color3.fromRGB(32, 32, 40), nil, 10)
-local title = make("TextLabel", header, UDim2.new(1, -40, 1, 0), UDim2.new(0, 12, 0, 0), Color3.fromRGB(32, 32, 40), "Движение", 0)
-title.BackgroundTransparency, title.TextXAlignment = 1, Enum.TextXAlignment.Left
-local closeBtn = make("TextButton", header, UDim2.new(0, 26, 0, 26), UDim2.new(1, -30, 0, 4), Color3.fromRGB(175, 55, 55), "✕", 6)
+-- Кнопка рывка для мобильных устройств (или клика мышкой)
+local mobileDashBtn = Instance.new("TextButton")
+mobileDashBtn.Name = "MobileDashBtn"
+mobileDashBtn.Size = UDim2.new(0, 100, 0, 45)
+mobileDashBtn.Position = UDim2.new(1, -120, 0.7, 0)
+mobileDashBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+mobileDashBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+mobileDashBtn.Font = Enum.Font.GothamBold
+mobileDashBtn.TextSize = 16
+mobileDashBtn.Text = "РЫВОК [F]"
+mobileDashBtn.Parent = screenGui
 
-header.InputBegan:Connect(function(inp)
-	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-		local startPos, startFrame = inp.Position, frame.Position
-		local moveConn, endConn
-		moveConn = UIS.InputChanged:Connect(function(m)
-			if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then
-				local d = m.Position - startPos
-				frame.Position = UDim2.new(startFrame.X.Scale, startFrame.X.Offset + d.X, startFrame.Y.Scale, startFrame.Y.Offset + d.Y)
-			end
-		end)
-		endConn = UIS.InputEnded:Connect(function(e)
-			if e == inp then moveConn:Disconnect() endConn:Disconnect() end
-		end)
-	end
-end)
+local mobileCorner = Instance.new("UICorner")
+mobileCorner.CornerRadius = UDim.new(0, 10)
+mobileCorner.Parent = mobileDashBtn
 
-local body = make("Frame", frame, UDim2.new(1, -20, 1, -44), UDim2.new(0, 10, 0, 40), Color3.new(), nil, 0)
-body.BackgroundTransparency = 1
-Instance.new("UIListLayout", body).Padding = UDim.new(0, 7)
+-- Основное окно настроек
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 260, 0, 230)
+mainFrame.Position = UDim2.new(0, 20, 0.5, -105)
+mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
 
-local modeBtn = make("TextButton", body, UDim2.new(1, 0, 0, 32), nil, Color3.fromRGB(50, 120, 215), "Режим: Рывок", 6)
-local keyBtn = make("TextButton", body, UDim2.new(1, 0, 0, 30), nil, Color3.fromRGB(38, 38, 46), "Клавиша: F", 6)
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 10)
+frameCorner.Parent = mainFrame
 
-local function addRow(name, key, isAnim)
-	local row = make("Frame", body, UDim2.new(1, 0, 0, 30), nil, Color3.fromRGB(34, 34, 42), nil, 6)
-	local lbl = make("TextLabel", row, UDim2.new(0.58, 0, 1, 0), UDim2.new(0, 10, 0, 0), Color3.new(), name, 0)
-	lbl.BackgroundTransparency, lbl.Font, lbl.TextSize, lbl.TextXAlignment = 1, Enum.Font.Gotham, 12, Enum.TextXAlignment.Left
-	local box = make("TextBox", row, UDim2.new(0.38, -6, 0, 22), UDim2.new(0.62, 0, 0, 4), Color3.fromRGB(20, 20, 26), tostring(cfg[key]), 4)
-	box.PlaceholderText = isAnim and "ID" or ""
-	box.FocusLost:Connect(function()
-		if isAnim then
-			cfg[key] = box.Text:match("%d+") or ""
-		else
-			cfg[key] = math.max(0, tonumber(box.Text) or cfg[key])
-		end
-		box.Text = tostring(cfg[key])
+-- Заголовок
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 35)
+title.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.Text = "Настройки Рывка"
+title.Parent = mainFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 10)
+titleCorner.Parent = title
+
+-- Функция для создания удобных строк с настройками (+ / -)
+local function createSettingRow(nameText, yPos, minVal, maxVal, step, settingKey, suffix)
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(0.55, 0, 0, 35)
+	label.Position = UDim2.new(0.05, 0, 0, yPos)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = Color3.fromRGB(220, 220, 220)
+	label.Font = Enum.Font.Gotham
+	label.TextSize = 13
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Text = nameText
+	label.Parent = mainFrame
+
+	local minusBtn = Instance.new("TextButton")
+	minusBtn.Size = UDim2.new(0, 28, 0, 28)
+	minusBtn.Position = UDim2.new(0.6, 0, 0, yPos + 3)
+	minusBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+	minusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	minusBtn.Font = Enum.Font.GothamBold
+	minusBtn.Text = "-"
+	minusBtn.Parent = mainFrame
+	Instance.new("UICorner", minusBtn).CornerRadius = UDim.new(0, 6)
+
+	local valLabel = Instance.new("TextLabel")
+	valLabel.Size = UDim2.new(0, 42, 0, 28)
+	valLabel.Position = UDim2.new(0.72, 0, 0, yPos + 3)
+	valLabel.BackgroundTransparency = 1
+	valLabel.TextColor3 = Color3.fromRGB(0, 200, 255)
+	valLabel.Font = Enum.Font.GothamBold
+	valLabel.TextSize = 13
+	valLabel.Text = tostring(Settings[settingKey]) .. suffix
+	valLabel.Parent = mainFrame
+
+	local plusBtn = Instance.new("TextButton")
+	plusBtn.Size = UDim2.new(0, 28, 0, 28)
+	plusBtn.Position = UDim2.new(0.88, 0, 0, yPos + 3)
+	plusBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+	plusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	plusBtn.Font = Enum.Font.GothamBold
+	plusBtn.Text = "+"
+	plusBtn.Parent = mainFrame
+	Instance.new("UICorner", plusBtn).CornerRadius = UDim.new(0, 6)
+
+	minusBtn.MouseButton1Click:Connect(function()
+		local newVal = math.max(minVal, Settings[settingKey] - step)
+		Settings[settingKey] = math.floor(newVal * 100 + 0.5) / 100
+		valLabel.Text = tostring(Settings[settingKey]) .. suffix
 	end)
-	return box
+
+	plusBtn.MouseButton1Click:Connect(function()
+		local newVal = math.min(maxVal, Settings[settingKey] + step)
+		Settings[settingKey] = math.floor(newVal * 100 + 0.5) / 100
+		valLabel.Text = tostring(Settings[settingKey]) .. suffix
+	end)
 end
 
-local powerBox = addRow("Сила / Дист:", "Power")
-addRow("Время (сек):", "Time")
-addRow("КД (сек):", "CD")
-addRow("Анимация ID:", "Anim", true)
+-- Создаем строки настроек в меню
+createSettingRow("Дистанция:", 50, 5, 150, 5, "DashDistance", "")
+createSettingRow("Время рывка:", 100, 0.05, 1.0, 0.05, "DashDuration", "с")
+createSettingRow("Перезарядка:", 150, 0.1, 5.0, 0.2, "Cooldown", "с")
 
-menuBtn.MouseButton1Click:Connect(function() frame.Visible = not frame.Visible end)
-closeBtn.MouseButton1Click:Connect(function() frame.Visible = false end)
-
-modeBtn.MouseButton1Click:Connect(function()
-	local toTp = cfg.Mode == "Dash"
-	cfg.Mode = toTp and "Teleport" or "Dash"
-	cfg.Power = toTp and 35 or 80
-	powerBox.Text = tostring(cfg.Power)
-	modeBtn.Text = toTp and "Режим: Телепорт" or "Режим: Рывок"
-	actBtn.Text = toTp and "ТЕЛЕПОРТ" or "РЫВОК"
-	local col = toTp and Color3.fromRGB(135, 75, 195) or Color3.fromRGB(50, 120, 215)
-	modeBtn.BackgroundColor3, actBtn.BackgroundColor3 = col, col
-end)
-
-keyBtn.MouseButton1Click:Connect(function()
-	waitKey = true
-	keyBtn.Text = "Нажмите клавишу..."
-end)
-
-local function run()
-	if not canUse then return end
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not hrp or not hum or hum.Health <= 0 then return end
-
-	canUse = false
-	actBtn.BackgroundTransparency = 0.6
-
-	if cfg.Mode == "Dash" then
-		local cam, track = workspace.CurrentCamera, nil
-		if cfg.Anim ~= "" then
-			pcall(function()
-				local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
-				local anim = Instance.new("Animation")
-				anim.AnimationId = "rbxassetid://" .. cfg.Anim
-				track = animator:LoadAnimation(anim)
-				track:Play()
-			end)
-		end
-		if cam then TweenService:Create(cam, TweenInfo.new(0.1), {FieldOfView = 82}):Play() end
-
-		local att = Instance.new("Attachment", hrp)
-		local lv = Instance.new("LinearVelocity", hrp)
-		lv.Attachment0, lv.MaxForce = att, 100000
-		lv.VectorVelocity = hrp.CFrame.LookVector * cfg.Power
-
-		task.wait(cfg.Time)
-		lv:Destroy()
-		att:Destroy()
-		if track then track:Stop(0.1) end
-		if cam then TweenService:Create(cam, TweenInfo.new(0.2), {FieldOfView = 70}):Play() end
+-- ==========================================
+-- ЛОГИКА ОТКРЫТИЯ/ЗАКРЫТИЯ МЕНЮ
+-- ==========================================
+local function toggleMenu()
+	isMenuOpen = not isMenuOpen
+	mainFrame.Visible = isMenuOpen
+	if isMenuOpen then
+		toggleMenuBtn.Text = "Скрыть меню [M]"
 	else
-		remote:FireServer("Teleport", cfg.Power)
+		toggleMenuBtn.Text = "Настройки [M]"
 	end
-
-	task.wait(cfg.CD)
-	canUse = true
-	actBtn.BackgroundTransparency = 0.1
 end
 
-actBtn.InputBegan:Connect(function(inp)
-	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-		run()
+toggleMenuBtn.MouseButton1Click:Connect(toggleMenu)
+
+-- ==========================================
+-- ЛОГИКА ДВИЖЕНИЯ ВПЕРЕД (РЫВКА)
+-- ==========================================
+local function performDash()
+	if not canDash then return end
+	
+	local character = player.Character
+	if not character then return end
+	
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local rootPart = character:FindFirstChild("HumanoidRootPart")
+	
+	-- Не делаем рывок, если персонаж мертв или сидит
+	if not humanoid or not rootPart or humanoid.Health <= 0 or humanoid.Sit then
+		return
+	end
+
+	canDash = false
+	mobileDashBtn.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+
+	-- Вычисляем скорость: Скорость = Дистанция / Время
+	local speed = Settings.DashDistance / Settings.DashDuration
+	
+	-- Создаем физический толкатель (LinearVelocity) для плавного и контролируемого движения
+	local attachment = Instance.new("Attachment")
+	attachment.Parent = rootPart
+
+	local linearVelocity = Instance.new("LinearVelocity")
+	linearVelocity.Attachment0 = attachment
+	linearVelocity.MaxForce = 50000 -- Достаточная сила для преодоления трения, но не ломает физику
+	linearVelocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	linearVelocity.RelativeTo = Enum.ActuatorRelativeTo.World
+	linearVelocity.Parent = rootPart
+
+	-- Обновляем направление каждый кадр во время рывка (чтобы можно было подруливать камерой)
+	local elapsed = 0
+	while elapsed < Settings.DashDuration do
+		local dt = task.wait()
+		elapsed += dt
+		-- Направление взгляда персонажа (только по горизонтали, чтобы не улетать в небо)
+		local lookDir = rootPart.CFrame.LookVector
+		local flatDir = Vector3.new(lookDir.X, 0, lookDir.Z).Unit
+		linearVelocity.VectorVelocity = flatDir * speed
+	end
+
+	-- Удаляем ускоритель после завершения рывка
+	linearVelocity:Destroy()
+	attachment:Destroy()
+
+	-- Ждем перезарядку
+	task.wait(Settings.Cooldown)
+	canDash = true
+	mobileDashBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+end
+
+-- ==========================================
+-- ОБРАБОТКА НАЖАТИЙ КЛАВИШ И КНОПОК
+-- ==========================================
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	-- Игнорируем нажатия, если игрок пишет в чат
+	if gameProcessed then return end
+
+	if input.KeyCode == Settings.DashKey then
+		performDash()
+	elseif input.KeyCode == Settings.MenuToggleKey then
+		toggleMenu()
 	end
 end)
 
-UIS.InputBegan:Connect(function(inp, gp)
-	if waitKey and inp.UserInputType == Enum.UserInputType.Keyboard then
-		cfg.Key, waitKey = inp.KeyCode, false
-		keyBtn.Text = "Клавиша: " .. cfg.Key.Name
-	elseif not gp and inp.KeyCode == cfg.Key then
-		run()
-	end
-end)
+mobileDashBtn.MouseButton1Click:Connect(performDash)
